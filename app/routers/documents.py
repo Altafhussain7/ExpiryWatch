@@ -1,76 +1,120 @@
-from fastapi import APIRouter , HTTPException
-from app.schemas.documents import (DocumentCreate,DocumentUpdate,DocumentPatch)
+from fastapi import APIRouter , HTTPException,status
+from sqlalchemy.orm import Session
+from fastapi import Depends
+
+
+
+from app.schemas.documents import (DocumentCreate,DocumentUpdate,DocumentPatch,DocumentResponse)
+from app.database import get_db
+from app.models.document import Document
 router = APIRouter()
-documents = []
 
 
 
 
-@router.post("/documents")
-def create_document(document: DocumentCreate):
-    new_document = document.model_dump()
-    new_document["id"] = len(documents) + 1
-    documents.append(new_document)
+@router.post("/documents", status_code=status.HTTP_201_CREATED)
+def create_document(
+    document: DocumentCreate,
+    db: Session = Depends(get_db)
+):
+    new_document = Document(**document.model_dump())
+
+    db.add(new_document)
+    db.commit()
+    db.refresh(new_document)
+
     return {
-        "message":"document created successfully",
-        "document":new_document
+        "message": "Document created successfully!",
+        "document": new_document
     }
 
-
-
-@router.get("/documents")
-def get_documents():
-   return documents
-
+@router.get(
+    "/documents",
+    status_code=status.HTTP_200_OK,
+    response_model=list[DocumentResponse]
+)
+def get_documents(db: Session = Depends(get_db)):
+    return db.query(Document).all()
 
 
 @router.put("/documents/{document_id}")
-def update_document(document_id:int,updated_data:DocumentUpdate):
-    for index,document in enumerate(documents):
-        if document["id"] == document_id:
-            documents[index] = {
-                "id" : document_id,
-                **updated_data.model_dump()
-            }
-            return {
-                "message": "Document fully updated!",
-                "document": documents[index]
-            }
-    raise HTTPException(status_code=404,detail="Document not found!")
+def update_document(
+    document_id: int,
+    updated_data: DocumentUpdate,
+    db: Session = Depends(get_db)
+):
+    document = db.query(Document).filter(
+        Document.id == document_id
+    ).first()
 
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found!"
+        )
+
+    document.name = updated_data.name
+    document.category = updated_data.category
+    document.expiry_date = updated_data.expiry_date
+
+    db.commit()
+    db.refresh(document)
+
+    return {
+        "message": "Document fully updated!",
+        "document": document
+    }
 
 @router.patch("/documents/{document_id}")
-def patch_document(document_id: int, updated_data: DocumentPatch):
+def patch_document(
+    document_id: int,
+    updated_data: DocumentPatch,
+    db: Session = Depends(get_db)
+):
+    document = db.query(Document).filter(
+        Document.id == document_id
+    ).first()
 
-    for document in documents:
-        if document["id"] == document_id:
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found!"
+        )
 
-            changes = updated_data.model_dump(exclude_unset=True)
-            document.update(changes)
+    changes = updated_data.model_dump(exclude_unset=True)
 
-            return {
-                "message": "Document partially updated!",
-                "document": document
-            }
+    for key, value in changes.items():
+        setattr(document, key, value)
 
-    raise HTTPException(status_code=404, detail="Document not found")
+    db.commit()
+    db.refresh(document)
 
-
+    return {
+        "message": "Document partially updated!",
+        "document": document
+    }
 
 @router.delete("/documents/{document_id}")
-def delete_document(document_id: int):
+def delete_document(
+    document_id: int,
+    db: Session = Depends(get_db)
+):
+    document = db.query(Document).filter(
+        Document.id == document_id
+    ).first()
 
-    for index, document in enumerate(documents):
-        if document["id"] == document_id:
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found!"
+        )
 
-            deleted_document = documents.pop(index)
+    db.delete(document)
+    db.commit()
 
-            return {
-                "message": "Document deleted successfully!",
-                "document": deleted_document
-            }
-
-    raise HTTPException(status_code=404, detail="Document not found")
-
+    return {
+        "message": "Document deleted successfully!",
+        "document": document
+    }
 
 

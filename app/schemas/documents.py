@@ -21,3 +21,11 @@ class DocumentPatch(BaseModel):
     category : Optional[str] = None
     expiry_date : Optional[date] = None
 
+
+class DocumentResponse(BaseModel):
+    id : int
+    name : str
+    category : str
+    expiry_date : date
+    
+
