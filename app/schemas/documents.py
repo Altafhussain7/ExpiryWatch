@@ -22,10 +22,14 @@ class DocumentPatch(BaseModel):
     expiry_date : Optional[date] = None
 
 
+
 class DocumentResponse(BaseModel):
-    id : int
-    name : str
-    category : str
-    expiry_date : date
+    id: int
+    name: str
+    category: str
+    expiry_date: date
+    days_remaining: int
+    status: str
+
     
 

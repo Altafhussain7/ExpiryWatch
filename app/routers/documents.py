@@ -1,7 +1,7 @@
 from fastapi import APIRouter , HTTPException,status
 from sqlalchemy.orm import Session
 from fastapi import Depends
-
+from app.services.expiry import calculate_expiry_status           
 
 
 from app.schemas.documents import (DocumentCreate,DocumentUpdate,DocumentPatch,DocumentResponse)
@@ -33,8 +33,42 @@ def create_document(
     status_code=status.HTTP_200_OK,
     response_model=list[DocumentResponse]
 )
-def get_documents(db: Session = Depends(get_db)):
-    return db.query(Document).all()
+
+@router.get(
+    "/documents",
+    status_code=status.HTTP_200_OK,
+    response_model=list[DocumentResponse]
+)
+def get_documents(
+    status_filter: str | None = None,
+    db: Session = Depends(get_db)
+):
+    documents = db.query(Document).all()
+
+    result = []
+
+    for document in documents:
+
+        expiry_info = calculate_expiry_status(
+            document.expiry_date
+        )
+
+        result.append({
+            "id": document.id,
+            "name": document.name,
+            "category": document.category,
+            "expiry_date": document.expiry_date,
+            "days_remaining": expiry_info["days_remaining"],
+            "status": expiry_info["status"]
+        })
+    if status_filter is not None:
+        result = [
+            document for document in result
+            if document["status"].lower() == status_filter.lower()
+        ]
+
+    return result
+
 
 
 @router.put("/documents/{document_id}")
